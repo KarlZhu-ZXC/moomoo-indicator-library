@@ -328,7 +328,7 @@ def install_ftool():
 
     # The chart runtime preloads these standard modules as well as ftool.
     for name, exports in {
-        "fbasic": ("indicator", "input_parameter", "output_parameter"),
+        "fbasic": ("indicator", "input_parameter", "output_parameter", "fill_na", "replace_na"),
         "fquote": ("open", "high", "low", "close"),
         "fplot": ("Color", "Shape", "Line", "plot", "plot_fillcolor", "plot_icon", "plot_text"),
     }.items():

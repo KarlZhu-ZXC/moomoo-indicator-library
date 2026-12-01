@@ -3,7 +3,7 @@
 # © LonesomeTheBlue · https://www.tradingview.com/script/Ej53t8Wv-Support-Resistance-Channels/
 import builtins
 import math
-from fbasic import indicator, input_parameter, output_parameter
+from fbasic import fill_na, indicator, input_parameter, output_parameter, replace_na
 from fplot import Color, Line, Shape, plot, plot_fillcolor, plot_icon, plot_text
 from fquote import close, high, low, open
 from ftool import bars_count, curr_bars_count, iff
@@ -183,29 +183,38 @@ def _average(closing, show, length, kind):
 
 
 o, h, l, c = open(), high(), low(), close()
-close_prices = c.values
 channels, high_marks, low_marks, up_breaks, down_breaks = _calculate(
-    o.values, h.values, l.values, close_prices, _bounded(period, 4, 30),
+    o.values, h.values, l.values, c.values, _bounded(period, 4, 30),
     _choice(source, ("High/Low", "Close/Open")), _bounded(width_percent, 1, 8),
     builtins.max(1, int(min_strength)), _bounded(limit, 1, 10), _bounded(loopback, 100, 400)
 )
-last_close = math.nan
-if close_prices is not None and len(close_prices) and close_prices[len(close_prices) - 1] is not None:
-    last_close = close_prices[len(close_prices) - 1]
-
 # Pine deletes yesterday's boxes and extends today's horizontally both ways.
 # Across loaded bars these are level lines, with one color per entire channel.
 clock = curr_bars_count(c)
+last_close = fill_na(iff(clock == 0, c, math.nan), "backward")
 baseline = clock * 0.0
+blank = baseline + math.nan
 uppers, lowers, bottom_edges, filled, colors = [], [], [], [], []
 for index in range(10):
-    upper, lower = channels[index] if index < len(channels) else (0, 0)
-    visible = upper != 0 and lower != 0
-    uppers.append(baseline + (upper if visible else math.nan))
-    lowers.append(baseline + (lower if visible else math.nan))
-    bottom_edges.append(baseline + (lower if visible and upper != lower else math.nan))
-    filled.append(visible and upper != lower)
-    colors.append(res_color if lower > last_close else sup_color if upper < last_close else inside_color)
+    top_line = blank
+    bottom_line = blank
+    has_area = False
+    channel_color = inside_color
+    if index < len(channels):
+        upper, lower = channels[index]
+        if upper != 0 and lower != 0:
+            top_line = baseline + upper
+            bottom_line = baseline + lower
+            has_area = upper != lower
+            # Keep price comparisons in the chart's Sequence runtime.
+            below = replace_na(last_close < bottom_line, False)
+            above = replace_na(last_close > top_line, False)
+            channel_color = iff(below, res_color, iff(above, sup_color, inside_color))
+    uppers.append(top_line)
+    lowers.append(bottom_line)
+    bottom_edges.append(bottom_line if has_area else blank)
+    filled.append(has_area)
+    colors.append(channel_color)
 
 red = Color.hex("#F23645")
 lime = Color.hex("#00E676")

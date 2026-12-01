@@ -45,7 +45,7 @@ The author’s published BINANCE:BTCUSDT hourly chart contains 374 candles endin
 
 The regression tests also compare two input configurations against the published v6 script executed in PineTS 0.13.1 on 430 deterministic candles. Checks cover channel ranking, pivot and breakout bars, optional overlays, whole-history band colors, and zero-height channels. moomoo Desktop 16.40.27608’s static analyzer accepted the script with 17 inputs and 36 plot calls. [Regression tests](../../tools/tests/test_sr_channels.py)
 
-The chart editor rejected a generator expression in one revision and a pivot condition with `and` at the start of a continuation line in the next. The current version uses ordinary loops for channel checks and keeps both pivot comparisons on one line per condition. The repository validator checks for both reported errors. Verification in the chart editor is still pending for this revision.
+The repository validator catches the generator expressions and line-leading `and` that the chart editor rejected during this port. A later revision reached chart execution and raised a type error in its channel-color comparison. The current version compares the latest close and the plotted boundaries as native moomoo price series. Empty slots skip the comparison. The color regression tests cover the rendered series in the local simulator. Live chart verification of this revision is pending.
 
 ## Display differences
 

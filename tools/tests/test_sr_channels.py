@@ -76,8 +76,8 @@ def render(rows, **overrides):
     """Run the paste-ready indicator with OHLC ordered oldest to newest."""
     inputs = {}
     history = {
-        name: moomoo.Seq(values)
-        for name, values in zip(("open", "high", "low", "close"), zip(*rows))
+        name: moomoo.Seq([row[column] for row in rows])
+        for column, name in enumerate(("open", "high", "low", "close"))
     }
 
     def input_value(title, default, *args, **kwargs):
@@ -99,6 +99,12 @@ def marked(flags, start=0):
 
 def chart_values(value):
     return value.v if isinstance(value, moomoo.Seq) else np.asarray(value)
+
+
+def colors_on_bars(color, count):
+    if isinstance(color, moomoo.Seq):
+        return color.v.tolist()
+    return [color] * count
 
 
 class SupportResistanceChannelsTest(unittest.TestCase):
@@ -232,7 +238,8 @@ class SupportResistanceChannelsTest(unittest.TestCase):
             with self.subTest(box=name):
                 kind, (upper, lower, visible, fill_color, *_) = plots[name]
                 self.assertEqual(kind, "fill")
-                self.assertEqual(fill_color, moomoo.Color.rgb(*rgba))
+                expected = [moomoo.Color.rgb(*rgba)] * len(rows)
+                self.assertEqual(colors_on_bars(fill_color, len(rows)), expected)
                 if top != bottom:
                     self.assertTrue(np.broadcast_to(chart_values(visible), len(rows)).all())
                     np.testing.assert_equal(np.broadcast_to(chart_values(upper), len(rows)), top)
@@ -241,7 +248,46 @@ class SupportResistanceChannelsTest(unittest.TestCase):
                 # bars before its pivots: Pine deletes its previous box each bar.
                 _, (border, border_color, _style, width, _offset) = plots[name + " High"]
                 np.testing.assert_equal(np.broadcast_to(chart_values(border), len(rows)), top)
-                self.assertEqual(border_color, fill_color)
+                self.assertEqual(colors_on_bars(border_color, len(rows)), expected)
                 self.assertEqual(width, 1)
         for rank in range(7, 11):
             self.assertFalse(chart_values(plots[f"S/R {rank}"][1][2]).any())
+
+    def test_latest_close_recolors_the_whole_channel_including_both_edges(self):
+        resistance = moomoo.Color.rgb(231, 52, 19, 79)
+        inside = moomoo.Color.rgb(183, 177, 25, 53)
+        support = moomoo.Color.rgb(25, 192, 149, 111)
+        settings = {"Resistance Color": resistance, "Support Color": support,
+                    "Color When Price in Channel": inside}
+        rows = candles()
+        rows[-1][1] = 1374
+        # Fixed High/Low pivots produce the same 1362..1372 band in all cases.
+        for price, expected in [(1361, resistance), (1362, inside), (1367, inside),
+                                (1372, inside), (1373, support), (np.nan, inside)]:
+            with self.subTest(close=price):
+                rows[-1][3] = price
+                _, _, plots = render(rows, **settings)
+                upper, lower, visible, fill_color, _ = plots["S/R 1"][1]
+                self.assertTrue(np.all(chart_values(visible)))
+                np.testing.assert_equal(chart_values(upper), 1372)
+                np.testing.assert_equal(chart_values(lower), 1362)
+                for color in [fill_color, plots["S/R 1 High"][1][1], plots["S/R 1 Low"][1][1]]:
+                    self.assertEqual(colors_on_bars(color, len(rows)), [expected] * len(rows))
+
+    def test_discovery_can_register_all_hidden_slots_without_a_comparable_quote(self):
+        # Exercise discovery with incomplete history and an opaque raw close.
+        # A scalar comparison for an unused (0, 0) slot would fail here.
+        def discovery_values(sequence):
+            if sequence.v.tolist() == [21.0]:
+                return [object()]
+            return None
+
+        with patch.object(moomoo.Seq, "values", property(discovery_values)):
+            _, _, metadata_plots = render([[20.0, 24.0, 18.0, 21.0]])
+        _, _, empty_plots = render([])
+        for plots in [metadata_plots, empty_plots]:
+            for rank in range(1, 11):
+                upper, lower, visible, _, _ = plots[f"S/R {rank}"][1]
+                self.assertFalse(np.any(chart_values(visible)))
+                self.assertTrue(np.isnan(chart_values(upper)).all())
+                self.assertTrue(np.isnan(chart_values(lower)).all())
