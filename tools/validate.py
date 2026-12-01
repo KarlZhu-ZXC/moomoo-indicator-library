@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import ast
+import io
 import sys
+import tokenize
 from pathlib import Path
 
 
@@ -49,6 +51,14 @@ def validate(path: Path) -> list[str]:
     errors: list[str] = []
     source = path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(path))
+    # The editor rejected leading 'and', '&' and '|'. Check 'or' as the
+    # corresponding boolean continuation. Tokenization excludes prose in
+    # comments and docstrings, including multiline indicator descriptions.
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type in (tokenize.NAME, tokenize.OP) and token.string in {"and", "or", "&", "|"}:
+            line, column = token.start
+            if not token.line[:column].strip():
+                errors.append(f"{path}:{line}: leading '{token.string}' on a continuation line; split the expression into named values")
     imported_modules = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
     parent: dict[ast.AST, ast.AST] = {}
     for node in ast.walk(tree):

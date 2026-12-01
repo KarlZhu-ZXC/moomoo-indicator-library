@@ -109,18 +109,21 @@ def _calculate(opens, highs, lows, closes, period, source, width_percent, min_st
             first = anchor - period
             ph, pl = pivot_highs[anchor], pivot_lows[anchor]
             # On an equal-price plateau Pine confirms the rightmost extreme.
-            high_marks[anchor] = (ph != 0 and ph >= builtins.max(pivot_highs[first:anchor])
-                                  and ph > builtins.max(pivot_highs[anchor + 1:bar + 1]))
-            low_marks[anchor] = (pl != 0 and pl <= builtins.min(pivot_lows[first:anchor])
-                                 and pl < builtins.min(pivot_lows[anchor + 1:bar + 1]))
+            left_high = builtins.max(pivot_highs[first:anchor])
+            right_high = builtins.max(pivot_highs[anchor + 1:bar + 1])
+            left_low = builtins.min(pivot_lows[first:anchor])
+            right_low = builtins.min(pivot_lows[anchor + 1:bar + 1])
+            high_marks[anchor] = ph != 0 and ph >= left_high and ph > right_high
+            low_marks[anchor] = pl != 0 and pl <= left_low and pl < right_low
             if high_marks[anchor] or low_marks[anchor]:
                 pivot = ph if high_marks[anchor] else pl
                 pivots.insert(0, (bar, pivot))
                 while bar - pivots[-1][0] > loopback:
                     pivots.pop()
                 width_start = builtins.max(0, bar - 299)
-                width = (builtins.max(highs[width_start:bar + 1])
-                         - builtins.min(lows[width_start:bar + 1])) * width_percent / 100
+                range_high = builtins.max(highs[width_start:bar + 1])
+                range_low = builtins.min(lows[width_start:bar + 1])
+                width = (range_high - range_low) * width_percent / 100
                 touch_start = builtins.max(0, bar - loopback)
                 channels = _rank_channels(pivots, width, highs[touch_start:bar + 1],
                                           lows[touch_start:bar + 1], min_strength, limit)
