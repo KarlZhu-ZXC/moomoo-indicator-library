@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added LonesomeTheBlue’s `SRchannel` overlay and same-candle channel, pivot, and breakout regression tests.
+
 ## Library 4.2 — 2026-09-01
 
 - Added `HIST_SIM` v2.0.1 and the percentage-only `HIST_SIM_PCT` fallback as a separate collection.

@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>Memory-bounded technical-analysis indicators for the moomoo Python custom-indicator runtime</strong><br>
-  Smart Money Concepts · ChartPrime Optimal Trade Entry · Historical Similarity Projection
+  Smart Money Concepts · ChartPrime Optimal Trade Entry · Historical Similarity Projection · Support Resistance Channels
 </p>
 
 <p align="center">
@@ -25,6 +25,7 @@
 | [Optimal Trade Entry](indicators/ote/) | `OTE_CP` | 4.1 | 45 / 50 | ChartPrime-style Fibonacci grid, shifts, anchors, OTE and optional previous sets |
 | [Historical Similarity](indicators/historical-similarity/) | `HIST_SIM` | 2.0.1 | 28 / 50 | Exhaustive ten-year log/percent path matching and realized continuation |
 | [Historical Similarity](indicators/historical-similarity/) | `HIST_SIM_PCT` | 2.0.1 | 28 / 50 | Percentage-only compatibility fallback |
+| [Support Resistance Channels](indicators/support-resistance-channels/) | `SRchannel` | Pine v6 port | 36 / 50 | LonesomeTheBlue’s ranked support and resistance bands, pivot labels, breakout markers and two optional MAs |
 
 ## Quick installation
 
@@ -32,6 +33,7 @@ Create each file as a separate **Python overlay indicator** in moomoo Desktop:
 
 | Short name | File |
 |---|---|
+| `SRchannel` | [`indicators/support-resistance-channels/SRchannel.py`](indicators/support-resistance-channels/SRchannel.py) |
 | `OTE_CP` | [`indicators/ote/OTE_CP.py`](indicators/ote/OTE_CP.py) |
 | `SMC_STR` | [`indicators/smc/SMC_STR.py`](indicators/smc/SMC_STR.py) |
 | `SMC_OB` | [`indicators/smc/SMC_OB.py`](indicators/smc/SMC_OB.py) |
@@ -145,6 +147,7 @@ python -m unittest discover -s tools/tests
 - `indicators/smc/*`: adapted from **Smart Money Concepts (SMC) [LuxAlgo]**, © LuxAlgo, under CC BY-NC-SA 4.0.
 - `indicators/ote/OTE_CP.py`: port of **Smart Money Fibonacci OTE Engine [ChartPrime]**, preserving its MPL-2.0 attribution.
 - `indicators/historical-similarity/*`: original repository contribution under CC BY-NC-SA 4.0.
+- `indicators/support-resistance-channels/SRchannel.py`: adapted from **Support Resistance Channels** by LonesomeTheBlue under MPL-2.0.
 - Original repository documentation and diagrams: CC BY-NC-SA 4.0 unless stated otherwise.
 
 See [NOTICE.md](NOTICE.md), [LICENSE](LICENSE), and the [OTE license notice](indicators/ote/LICENSE.md). LuxAlgo, ChartPrime, TradingView, moomoo, and Futu names and trademarks belong to their respective owners. This project is not affiliated with, endorsed by, or sponsored by any of them.

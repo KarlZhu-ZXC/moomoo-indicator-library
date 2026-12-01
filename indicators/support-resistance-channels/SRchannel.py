@@ -1,0 +1,240 @@
+# Support Resistance Channels by LonesomeTheBlue, adapted for moomoo Desktop.
+# SPDX-License-Identifier: MPL-2.0
+# © LonesomeTheBlue · https://www.tradingview.com/script/Ej53t8Wv-Support-Resistance-Channels/
+import builtins
+import math
+from fbasic import indicator, input_parameter, output_parameter
+from fplot import Color, Line, Shape, plot, plot_fillcolor, plot_icon, plot_text
+from fquote import close, high, low, open
+from ftool import bars_count, curr_bars_count, iff
+
+indicator("SRchannel", "Support Resistance Channels", True,
+          "LonesomeTheBlue's channels, ranked at each confirmed pivot. Source: High/Low or Close/Open. MA types: SMA or EMA.")
+
+period = input_parameter("Pivot Period", 10)
+source = input_parameter("Source", "High/Low")
+width_percent = input_parameter("Maximum Channel Width %", 5)
+min_strength = input_parameter("Minimum Strength", 1)
+limit = input_parameter("Maximum Number of S/R", 6)
+loopback = input_parameter("Loopback Period", 290)
+res_color = input_parameter("Resistance Color", Color.rgb(242, 54, 69, 64))
+sup_color = input_parameter("Support Color", Color.rgb(0, 230, 118, 64))
+inside_color = input_parameter("Color When Price in Channel", Color.rgb(120, 123, 134, 64))
+show_pivots = input_parameter("Show Pivot Points", False)
+show_breaks = input_parameter("Show Broken Support/Resistance", False)
+show_ma1 = input_parameter("MA 1", False)
+ma1_length = input_parameter("MA 1 Length", 50)
+ma1_type = input_parameter("MA 1 Type", "SMA")
+show_ma2 = input_parameter("MA 2", False)
+ma2_length = input_parameter("MA 2 Length", 200)
+ma2_type = input_parameter("MA 2 Type", "SMA")
+
+
+def _rank_channels(pivots, width, highs, lows, minimum, count):
+    # Each seed sees the same newest-first list. Moving one edge can prevent
+    # a subsequent pivot on the other side from fitting inside the maximum.
+    candidates = []
+    for _, seed in pivots:
+        upper = lower = seed
+        strength = 0
+        for _, price in pivots:
+            new_upper = builtins.max(upper, price)
+            new_lower = builtins.min(lower, price)
+            if new_upper - new_lower <= width:
+                upper, lower = new_upper, new_lower
+                strength += 20
+        candidates.append((upper, lower, strength))
+
+    # Several seeds often grow the same interval. Its wick-touch score is
+    # identical for every seed. Count a bar only once if both wicks qualify.
+    touches = {}
+    scored = []
+    for upper, lower, strength in candidates:
+        bounds = (upper, lower)
+        if bounds not in touches:
+            touches[bounds] = builtins.sum(
+                1 for high_price, low_price in zip(highs, lows)
+                if lower <= high_price <= upper or lower <= low_price <= upper
+            )
+        score = strength + touches[bounds]
+        if score >= minimum * 20:
+            scored.append((score, upper, lower))
+
+    # Stable sorting gives equal scores to the most recent seed first.
+    # Suppression in Pine tests the other candidate's endpoints; a wider
+    # enclosing candidate can survive. A general interval-overlap test differs.
+    scored.sort(key=lambda candidate: candidate[0], reverse=True)
+    result = []
+    for _, upper, lower in scored:
+        if any(lo <= upper <= hi or lo <= lower <= hi for hi, lo in result):
+            continue
+        result.append((upper, lower))
+        if len(result) == count:
+            break
+    return result
+
+
+def _numbers(values):
+    return [math.nan if value is None else value for value in values]
+
+
+def _calculate(opens, highs, lows, closes, period, source, width_percent, min_strength, limit, loopback):
+    # The editor can request the plot/parameter declarations before OHLC exists.
+    if any(prices is None for prices in (opens, highs, lows, closes)):
+        return [], [], [], [], []
+    if len(opens) != len(closes) or len(highs) != len(closes) or len(lows) != len(closes):
+        raise ValueError("SRchannel requires aligned Open, High, Low and Close histories.")
+
+    highs, lows, closes = _numbers(highs), _numbers(lows), _numbers(closes)
+    if source == "Close/Open":
+        opens = _numbers(opens)
+        pivot_highs = [builtins.max(o, c) for o, c in zip(opens, closes)]
+        pivot_lows = [builtins.min(o, c) for o, c in zip(opens, closes)]
+    else:
+        pivot_highs, pivot_lows = highs, lows
+
+    length = len(closes)
+    high_marks, low_marks = [False] * length, [False] * length
+    resistance_breaks, support_breaks = [False] * length, [False] * length
+    channels = []
+    pivots = []
+    for bar in range(length):
+        if bar >= 2 * period:
+            anchor = bar - period
+            first = anchor - period
+            ph, pl = pivot_highs[anchor], pivot_lows[anchor]
+            # On an equal-price plateau Pine confirms the rightmost extreme.
+            high_marks[anchor] = (ph != 0 and ph >= builtins.max(pivot_highs[first:anchor])
+                                  and ph > builtins.max(pivot_highs[anchor + 1:bar + 1]))
+            low_marks[anchor] = (pl != 0 and pl <= builtins.min(pivot_lows[first:anchor])
+                                 and pl < builtins.min(pivot_lows[anchor + 1:bar + 1]))
+            if high_marks[anchor] or low_marks[anchor]:
+                pivot = ph if high_marks[anchor] else pl
+                pivots.insert(0, (bar, pivot))
+                while bar - pivots[-1][0] > loopback:
+                    pivots.pop()
+                width_start = builtins.max(0, bar - 299)
+                width = (builtins.max(highs[width_start:bar + 1])
+                         - builtins.min(lows[width_start:bar + 1])) * width_percent / 100
+                touch_start = builtins.max(0, bar - loopback)
+                channels = _rank_channels(pivots, width, highs[touch_start:bar + 1],
+                                          lows[touch_start:bar + 1], min_strength, limit)
+
+        if bar == 0:
+            continue
+        current, previous = closes[bar], closes[bar - 1]
+        # The source uses (0,0) for each unused slot, including breakout
+        # comparisons on instruments crossing zero.
+        empty_slot = len(channels) < limit
+        if (empty_slot and current == 0) or any(lo <= current <= hi for hi, lo in channels):
+            continue
+        resistance_breaks[bar] = ((empty_slot and previous <= 0 < current)
+                                  or any(previous <= hi < current for hi, _ in channels))
+        support_breaks[bar] = ((empty_slot and previous >= 0 > current)
+                               or any(previous >= lo > current for _, lo in channels))
+    return channels, high_marks, low_marks, resistance_breaks, support_breaks
+
+
+def _bounded(value, lower, upper):
+    return builtins.min(upper, builtins.max(lower, int(value)))
+
+
+def _choice(value, choices):
+    # moomoo text fields accept free input. Reject typos instead of silently
+    # drawing a different study from the user's chosen TradingView settings.
+    for choice in choices:
+        if str(value).strip().lower() == choice.lower():
+            return choice
+    raise ValueError("Expected " + " or ".join(choices))
+
+
+def _bar_flags(ages, flags):
+    # apply retains the quote sequence's actual trading timestamps.
+    def at_age(age):
+        if age is None or not (0 <= age < len(flags)):
+            return False
+        return flags[len(flags) - 1 - int(age)]
+    return ages.apply(at_age)
+
+
+def _average(closing, show, length, kind):
+    if not show:
+        return closing * math.nan
+    length = builtins.max(1, int(length))
+    if _choice(kind, ("SMA", "EMA")) == "EMA":
+        return closing.ema(length)
+    return iff(bars_count(closing) >= length, closing.sma(length), math.nan)
+
+
+o, h, l, c = open(), high(), low(), close()
+close_prices = c.values
+channels, high_marks, low_marks, up_breaks, down_breaks = _calculate(
+    o.values, h.values, l.values, close_prices, _bounded(period, 4, 30),
+    _choice(source, ("High/Low", "Close/Open")), _bounded(width_percent, 1, 8),
+    builtins.max(1, int(min_strength)), _bounded(limit, 1, 10), _bounded(loopback, 100, 400)
+)
+last_close = math.nan
+if close_prices is not None and len(close_prices) and close_prices[len(close_prices) - 1] is not None:
+    last_close = close_prices[len(close_prices) - 1]
+
+# Pine deletes yesterday's boxes and extends today's horizontally both ways.
+# Across loaded bars these are level lines, with one color per entire channel.
+clock = curr_bars_count(c)
+baseline = clock * 0.0
+uppers, lowers, bottom_edges, filled, colors = [], [], [], [], []
+for index in range(10):
+    upper, lower = channels[index] if index < len(channels) else (0, 0)
+    visible = upper != 0 and lower != 0
+    uppers.append(baseline + (upper if visible else math.nan))
+    lowers.append(baseline + (lower if visible else math.nan))
+    bottom_edges.append(baseline + (lower if visible and upper != lower else math.nan))
+    filled.append(visible and upper != lower)
+    colors.append(res_color if lower > last_close else sup_color if upper < last_close else inside_color)
+
+red = Color.hex("#F23645")
+lime = Color.hex("#00E676")
+blue = Color.hex("#2196F3")
+ma1 = _average(c, show_ma1, ma1_length, ma1_type)
+ma2 = _average(c, show_ma2, ma2_length, ma2_type)
+ph = _bar_flags(clock, high_marks)
+pl = _bar_flags(clock, low_marks)
+resistance_broken = _bar_flags(clock, up_breaks)
+support_broken = _bar_flags(clock, down_breaks)
+
+plot("MA 1", ma1, blue, Line.line, 1, 0)
+plot("MA 2", ma2, red, Line.line, 1, 0)
+plot_fillcolor("S/R 1", uppers[0], lowers[0], filled[0], colors[0], 0)
+plot("S/R 1 High", uppers[0], colors[0], Line.line, 1, 0)
+plot("S/R 1 Low", bottom_edges[0], colors[0], Line.line, 1, 0)
+plot_fillcolor("S/R 2", uppers[1], lowers[1], filled[1], colors[1], 0)
+plot("S/R 2 High", uppers[1], colors[1], Line.line, 1, 0)
+plot("S/R 2 Low", bottom_edges[1], colors[1], Line.line, 1, 0)
+plot_fillcolor("S/R 3", uppers[2], lowers[2], filled[2], colors[2], 0)
+plot("S/R 3 High", uppers[2], colors[2], Line.line, 1, 0)
+plot("S/R 3 Low", bottom_edges[2], colors[2], Line.line, 1, 0)
+plot_fillcolor("S/R 4", uppers[3], lowers[3], filled[3], colors[3], 0)
+plot("S/R 4 High", uppers[3], colors[3], Line.line, 1, 0)
+plot("S/R 4 Low", bottom_edges[3], colors[3], Line.line, 1, 0)
+plot_fillcolor("S/R 5", uppers[4], lowers[4], filled[4], colors[4], 0)
+plot("S/R 5 High", uppers[4], colors[4], Line.line, 1, 0)
+plot("S/R 5 Low", bottom_edges[4], colors[4], Line.line, 1, 0)
+plot_fillcolor("S/R 6", uppers[5], lowers[5], filled[5], colors[5], 0)
+plot("S/R 6 High", uppers[5], colors[5], Line.line, 1, 0)
+plot("S/R 6 Low", bottom_edges[5], colors[5], Line.line, 1, 0)
+plot_fillcolor("S/R 7", uppers[6], lowers[6], filled[6], colors[6], 0)
+plot("S/R 7 High", uppers[6], colors[6], Line.line, 1, 0)
+plot("S/R 7 Low", bottom_edges[6], colors[6], Line.line, 1, 0)
+plot_fillcolor("S/R 8", uppers[7], lowers[7], filled[7], colors[7], 0)
+plot("S/R 8 High", uppers[7], colors[7], Line.line, 1, 0)
+plot("S/R 8 Low", bottom_edges[7], colors[7], Line.line, 1, 0)
+plot_fillcolor("S/R 9", uppers[8], lowers[8], filled[8], colors[8], 0)
+plot("S/R 9 High", uppers[8], colors[8], Line.line, 1, 0)
+plot("S/R 9 Low", bottom_edges[8], colors[8], Line.line, 1, 0)
+plot_fillcolor("S/R 10", uppers[9], lowers[9], filled[9], colors[9], 0)
+plot("S/R 10 High", uppers[9], colors[9], Line.line, 1, 0)
+plot("S/R 10 Low", bottom_edges[9], colors[9], Line.line, 1, 0)
+plot_text("Pivot High", ph & show_pivots, h, "H", red, 1, 0, 0.7, 0)
+plot_text("Pivot Low", pl & show_pivots, l, "L", lime, 1, 0, -0.7, 0)
+plot_icon("Resistance Broken", resistance_broken & show_breaks, l, Shape.triangleup, lime, 1, 0, -0.7, 0)
+plot_icon("Support Broken", support_broken & show_breaks, h, Shape.triangledown, red, 1, 0, 0.7, 0)
+output_parameter(resistance_broken=resistance_broken, support_broken=support_broken)

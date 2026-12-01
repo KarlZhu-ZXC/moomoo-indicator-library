@@ -15,6 +15,7 @@ SCRIPTS = [
     ROOT / "indicators" / "smc" / "SMC_OB.py",
     ROOT / "indicators" / "smc" / "SMC_IMB.py",
     ROOT / "indicators" / "ote" / "OTE_CP.py",
+    ROOT / "indicators" / "support-resistance-channels" / "SRchannel.py",
     ROOT / "indicators" / "historical-similarity" / "HIST_SIM.py",
     ROOT / "indicators" / "historical-similarity" / "HIST_SIM_PCT.py",
 ]
@@ -34,6 +35,22 @@ class Seq:
 
     def __init__(self, values):
         self.v = values.v.copy() if isinstance(values, Seq) else np.asarray(values)
+
+    @property
+    def values(self):
+        return self.v.tolist()
+
+    def apply(self, func):
+        return Seq([func(x) for x in self.v])
+
+    def sma(self, n):
+        out = np.full(len(self.v), np.nan)
+        if len(out) >= n:
+            out[n - 1:] = np.convolve(self.v, np.ones(n) / n, "valid")
+        return Seq(out)
+
+    def ema(self, n):
+        return smma(self, n + 1, 2)
 
     def _coerce(self, other):
         return other.v if isinstance(other, Seq) else other
@@ -308,6 +325,16 @@ def install_ftool():
     }
     module = types.ModuleType("ftool"); module.__dict__.update(public); module.__all__ = list(public)
     sys.modules["ftool"] = module
+
+    # The chart runtime preloads these standard modules as well as ftool.
+    for name, exports in {
+        "fbasic": ("indicator", "input_parameter", "output_parameter"),
+        "fquote": ("open", "high", "low", "close"),
+        "fplot": ("Color", "Shape", "Line", "plot", "plot_fillcolor", "plot_icon", "plot_text"),
+    }.items():
+        module = types.ModuleType(name)
+        module.__dict__.update({key: public[key] for key in exports})
+        sys.modules[name] = module
 
     fmath_public = {"math_log": math_log, "floor": floor_}
     fmath_module = types.ModuleType("fmath"); fmath_module.__dict__.update(fmath_public); fmath_module.__all__ = list(fmath_public)
