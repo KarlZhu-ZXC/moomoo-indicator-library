@@ -149,6 +149,9 @@ def close_(ref=0): return ref_fn(OHLC["close"], ref)
 
 def replace_na(x, value):
     a = as_seq(x).v.copy()
+    if a.dtype.kind == "b" and value is False:
+        # The desktop returned a numeric sequence for this SRchannel pattern.
+        return Seq(a.astype(float))
     if a.dtype.kind in "fc": a[np.isnan(a)] = value
     elif a.dtype.kind == "O":
         a = np.asarray([value if z is None or (isinstance(z, float) and math.isnan(z)) else z for z in a])
@@ -265,7 +268,19 @@ def day_(source): return Seq((date_arr - date_arr.astype("datetime64[M]")).astyp
 
 
 def iff(logical, a, b):
-    cond = as_seq(logical).v.astype(bool)
+    cond = as_seq(logical).v
+    if cond.dtype.kind == "O":
+        mask = []
+        for value in cond:
+            if isinstance(value, (bool, np.bool_)):
+                mask.append(value)
+            elif value is None or (isinstance(value, (float, np.floating)) and np.isnan(value)):
+                mask.append(False)
+            else:
+                raise TypeError("iff logical requires a boolean sequence")
+        cond = np.asarray(mask, dtype=bool)
+    elif cond.dtype.kind != "b":
+        raise TypeError("iff logical requires a boolean sequence")
     return Seq(np.where(cond, as_seq(a).v, as_seq(b).v))
 
 

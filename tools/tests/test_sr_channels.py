@@ -274,6 +274,16 @@ class SupportResistanceChannelsTest(unittest.TestCase):
                 for color in [fill_color, plots["S/R 1 High"][1][1], plots["S/R 1 Low"][1][1]]:
                     self.assertEqual(colors_on_bars(color, len(rows)), [expected] * len(rows))
 
+    def test_iff_rejects_the_old_numeric_color_condition(self):
+        with patch.object(moomoo, "N", 3):
+            close = moomoo.Seq([9., np.nan, 11.])
+            boundary = moomoo.Seq([10., 10., 10.])
+            old_condition = moomoo.replace_na(close < boundary, False)
+            with self.assertRaisesRegex(TypeError, "boolean sequence"):
+                moomoo.iff(old_condition, 1, 0)
+            condition = moomoo.replace_na(close, 10.) < boundary
+            np.testing.assert_array_equal(moomoo.iff(condition, 1, 0).v, [1, 0, 0])
+
     def test_discovery_can_register_all_hidden_slots_without_a_comparable_quote(self):
         # Exercise discovery with incomplete history and an opaque raw close.
         # A scalar comparison for an unused (0, 0) slot would fail here.

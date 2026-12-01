@@ -207,8 +207,11 @@ for index in range(10):
             bottom_line = baseline + lower
             has_area = upper != lower
             # Keep price comparisons in the chart's Sequence runtime.
-            below = replace_na(last_close < bottom_line, False)
-            above = replace_na(last_close > top_line, False)
+            # A missing close takes the neutral edge color. Fill the price
+            # before comparing so both iff conditions have boolean type.
+            color_price = replace_na(last_close, lower)
+            below = color_price < bottom_line
+            above = color_price > top_line
             channel_color = iff(below, res_color, iff(above, sup_color, inside_color))
     uppers.append(top_line)
     lowers.append(bottom_line)

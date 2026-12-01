@@ -21,6 +21,7 @@
 - A custom indicator may use at most 50 static plot calls.
 - Plot names are limited to 25 characters.
 - `plot_stickline` uses the client-confirmed nine-argument signature.
+- `iff` requires a boolean condition sequence. The chart editor reported `Sequence[float]` for the SRchannel condition `replace_na(price < boundary, False)`. Fill the numeric price first, then pass the result of the comparison directly to `iff`. The simulated runtime checks this failure mode.
 - Disconnected `plot()` runs may be joined; independent structure segments therefore use stickline primitives.
 - Hundreds-deep `ref/iff` Sequence construction scans are prohibited by the repository validator.
 - Current precise trailing, OB and FVG searches are bounded to the latest 500 bars.
