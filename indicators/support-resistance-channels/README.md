@@ -45,6 +45,8 @@ The author’s published BINANCE:BTCUSDT hourly chart contains 374 candles endin
 
 The regression tests also compare two input configurations against the published v6 script executed in PineTS 0.13.1 on 430 deterministic candles. Checks cover channel ranking, pivot and breakout bars, optional overlays, whole-history band colors, and zero-height channels. moomoo Desktop 16.40.27608’s static analyzer accepted the script with 17 inputs and 36 plot calls. [Regression tests](../../tools/tests/test_sr_channels.py)
 
+The chart editor rejected a generator expression in an earlier revision at line 56, even after the desktop static analyzer passed it. The current version uses ordinary loops for wick-touch counts and channel checks. The repository validator flags this syntax in all Python indicators. Verification in the chart editor is still pending for this revision.
+
 ## Display differences
 
 TradingView draws mutable boxes with borders that extend into empty chart space on both sides. moomoo plots a fill and horizontal borders across the loaded candles. Its chart legend can list those plot names separately. The settings dialog uses individual fields in place of Pine’s grouped rows and dropdowns. moomoo controls text metrics, marker spacing, and the placement of fills relative to candles. The breakout outputs can be read by other moomoo tools. TradingView alert subscriptions belong to TradingView.

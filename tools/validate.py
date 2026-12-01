@@ -57,6 +57,11 @@ def validate(path: Path) -> list[str]:
 
     plots: list[ast.Call] = []
     for node in ast.walk(tree):
+        if isinstance(node, ast.GeneratorExp):
+            # CPython locates the node at the enclosing parenthesis. The client
+            # diagnostic points into the first for clause of multiline calls.
+            line = node.generators[0].target.lineno
+            errors.append(f"{path}:{line}: moomoo's indicator parser rejects generator expressions; use a for loop")
         if not isinstance(node, ast.Call):
             continue
         name = call_name(node)
@@ -94,7 +99,9 @@ def validate(path: Path) -> list[str]:
         errors.append(f"{path}: deep 501-layer Sequence scan reintroduced")
 
     repository_root = Path(__file__).resolve().parents[1]
-    print(f"{path.relative_to(repository_root)}: syntax PASS; plots {len(plots)}/50")
+    display_path = path.relative_to(repository_root) if path.is_relative_to(repository_root) else path
+    status = "FAIL" if errors else "PASS"
+    print(f"{display_path}: static checks {status}; plots {len(plots)}/50")
     return errors
 
 

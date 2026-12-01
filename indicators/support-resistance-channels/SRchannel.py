@@ -52,10 +52,11 @@ def _rank_channels(pivots, width, highs, lows, minimum, count):
     for upper, lower, strength in candidates:
         bounds = (upper, lower)
         if bounds not in touches:
-            touches[bounds] = builtins.sum(
-                1 for high_price, low_price in zip(highs, lows)
-                if lower <= high_price <= upper or lower <= low_price <= upper
-            )
+            count_touched = 0
+            for bar in range(len(highs)):
+                if lower <= highs[bar] <= upper or lower <= lows[bar] <= upper:
+                    count_touched += 1
+            touches[bounds] = count_touched
         score = strength + touches[bounds]
         if score >= minimum * 20:
             scored.append((score, upper, lower))
@@ -66,11 +67,15 @@ def _rank_channels(pivots, width, highs, lows, minimum, count):
     scored.sort(key=lambda candidate: candidate[0], reverse=True)
     result = []
     for _, upper, lower in scored:
-        if any(lo <= upper <= hi or lo <= lower <= hi for hi, lo in result):
-            continue
-        result.append((upper, lower))
-        if len(result) == count:
-            break
+        covered = False
+        for hi, lo in result:
+            if lo <= upper <= hi or lo <= lower <= hi:
+                covered = True
+                break
+        if not covered:
+            result.append((upper, lower))
+            if len(result) == count:
+                break
     return result
 
 
@@ -80,7 +85,7 @@ def _numbers(values):
 
 def _calculate(opens, highs, lows, closes, period, source, width_percent, min_strength, limit, loopback):
     # The editor can request the plot/parameter declarations before OHLC exists.
-    if any(prices is None for prices in (opens, highs, lows, closes)):
+    if opens is None or highs is None or lows is None or closes is None:
         return [], [], [], [], []
     if len(opens) != len(closes) or len(highs) != len(closes) or len(lows) != len(closes):
         raise ValueError("SRchannel requires aligned Open, High, Low and Close histories.")
@@ -126,12 +131,20 @@ def _calculate(opens, highs, lows, closes, period, source, width_percent, min_st
         # The source uses (0,0) for each unused slot, including breakout
         # comparisons on instruments crossing zero.
         empty_slot = len(channels) < limit
-        if (empty_slot and current == 0) or any(lo <= current <= hi for hi, lo in channels):
-            continue
-        resistance_breaks[bar] = ((empty_slot and previous <= 0 < current)
-                                  or any(previous <= hi < current for hi, _ in channels))
-        support_breaks[bar] = ((empty_slot and previous >= 0 > current)
-                               or any(previous >= lo > current for _, lo in channels))
+        inside = empty_slot and current == 0
+        crossed_high = empty_slot and previous <= 0 < current
+        crossed_low = empty_slot and previous >= 0 > current
+        for upper, lower in channels:
+            if lower <= current <= upper:
+                inside = True
+                break
+            if previous <= upper < current:
+                crossed_high = True
+            if previous >= lower > current:
+                crossed_low = True
+        if not inside:
+            resistance_breaks[bar] = crossed_high
+            support_breaks[bar] = crossed_low
     return channels, high_marks, low_marks, resistance_breaks, support_breaks
 
 
@@ -196,10 +209,13 @@ lime = Color.hex("#00E676")
 blue = Color.hex("#2196F3")
 ma1 = _average(c, show_ma1, ma1_length, ma1_type)
 ma2 = _average(c, show_ma2, ma2_length, ma2_type)
-ph = _bar_flags(clock, high_marks)
-pl = _bar_flags(clock, low_marks)
+hidden = clock < 0
+ph = _bar_flags(clock, high_marks) if show_pivots else hidden
+pl = _bar_flags(clock, low_marks) if show_pivots else hidden
 resistance_broken = _bar_flags(clock, up_breaks)
 support_broken = _bar_flags(clock, down_breaks)
+draw_resistance_break = resistance_broken if show_breaks else hidden
+draw_support_break = support_broken if show_breaks else hidden
 
 plot("MA 1", ma1, blue, Line.line, 1, 0)
 plot("MA 2", ma2, red, Line.line, 1, 0)
@@ -233,8 +249,8 @@ plot("S/R 9 Low", bottom_edges[8], colors[8], Line.line, 1, 0)
 plot_fillcolor("S/R 10", uppers[9], lowers[9], filled[9], colors[9], 0)
 plot("S/R 10 High", uppers[9], colors[9], Line.line, 1, 0)
 plot("S/R 10 Low", bottom_edges[9], colors[9], Line.line, 1, 0)
-plot_text("Pivot High", ph & show_pivots, h, "H", red, 1, 0, 0.7, 0)
-plot_text("Pivot Low", pl & show_pivots, l, "L", lime, 1, 0, -0.7, 0)
-plot_icon("Resistance Broken", resistance_broken & show_breaks, l, Shape.triangleup, lime, 1, 0, -0.7, 0)
-plot_icon("Support Broken", support_broken & show_breaks, h, Shape.triangledown, red, 1, 0, 0.7, 0)
+plot_text("Pivot High", ph, h, "H", red, 1, 0, 0.7, 0)
+plot_text("Pivot Low", pl, l, "L", lime, 1, 0, -0.7, 0)
+plot_icon("Resistance Broken", draw_resistance_break, l, Shape.triangleup, lime, 1, 0, -0.7, 0)
+plot_icon("Support Broken", draw_support_break, h, Shape.triangledown, red, 1, 0, 0.7, 0)
 output_parameter(resistance_broken=resistance_broken, support_broken=support_broken)
