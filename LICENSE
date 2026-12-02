@@ -29,7 +29,13 @@ See indicators/ote/LICENSE.md for the scoped notice.
 Files under indicators/historical-similarity/ are original repository
 contributions distributed under CC BY-NC-SA 4.0.
 
-4. Repository documentation and original diagrams
+4. Support Resistance Channels
+
+indicators/support-resistance-channels/SRchannel.py adapts Support Resistance
+Channels, © LonesomeTheBlue, under the Mozilla Public License 2.0.
+https://www.mozilla.org/MPL/2.0/
+
+5. Repository documentation and original diagrams
 
 Unless stated otherwise, original repository documentation and diagrams are
 distributed under CC BY-NC-SA 4.0.

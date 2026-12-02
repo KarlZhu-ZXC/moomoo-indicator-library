@@ -15,6 +15,7 @@ SCRIPTS = [
     ROOT / "indicators" / "smc" / "SMC_OB.py",
     ROOT / "indicators" / "smc" / "SMC_IMB.py",
     ROOT / "indicators" / "ote" / "OTE_CP.py",
+    ROOT / "indicators" / "support-resistance-channels" / "SRchannel.py",
     ROOT / "indicators" / "historical-similarity" / "HIST_SIM.py",
     ROOT / "indicators" / "historical-similarity" / "HIST_SIM_PCT.py",
 ]
@@ -34,6 +35,22 @@ class Seq:
 
     def __init__(self, values):
         self.v = values.v.copy() if isinstance(values, Seq) else np.asarray(values)
+
+    @property
+    def values(self):
+        return self.v.tolist()
+
+    def apply(self, func):
+        return Seq([func(x) for x in self.v])
+
+    def sma(self, n):
+        out = np.full(len(self.v), np.nan)
+        if len(out) >= n:
+            out[n - 1:] = np.convolve(self.v, np.ones(n) / n, "valid")
+        return Seq(out)
+
+    def ema(self, n):
+        return smma(self, n + 1, 2)
 
     def _coerce(self, other):
         return other.v if isinstance(other, Seq) else other
@@ -132,6 +149,9 @@ def close_(ref=0): return ref_fn(OHLC["close"], ref)
 
 def replace_na(x, value):
     a = as_seq(x).v.copy()
+    if a.dtype.kind == "b" and value is False:
+        # The desktop returned a numeric sequence for this SRchannel pattern.
+        return Seq(a.astype(float))
     if a.dtype.kind in "fc": a[np.isnan(a)] = value
     elif a.dtype.kind == "O":
         a = np.asarray([value if z is None or (isinstance(z, float) and math.isnan(z)) else z for z in a])
@@ -248,7 +268,19 @@ def day_(source): return Seq((date_arr - date_arr.astype("datetime64[M]")).astyp
 
 
 def iff(logical, a, b):
-    cond = as_seq(logical).v.astype(bool)
+    cond = as_seq(logical).v
+    if cond.dtype.kind == "O":
+        mask = []
+        for value in cond:
+            if isinstance(value, (bool, np.bool_)):
+                mask.append(value)
+            elif value is None or (isinstance(value, (float, np.floating)) and np.isnan(value)):
+                mask.append(False)
+            else:
+                raise TypeError("iff logical requires a boolean sequence")
+        cond = np.asarray(mask, dtype=bool)
+    elif cond.dtype.kind != "b":
+        raise TypeError("iff logical requires a boolean sequence")
     return Seq(np.where(cond, as_seq(a).v, as_seq(b).v))
 
 
@@ -308,6 +340,16 @@ def install_ftool():
     }
     module = types.ModuleType("ftool"); module.__dict__.update(public); module.__all__ = list(public)
     sys.modules["ftool"] = module
+
+    # The chart runtime preloads these standard modules as well as ftool.
+    for name, exports in {
+        "fbasic": ("indicator", "input_parameter", "output_parameter", "fill_na", "replace_na"),
+        "fquote": ("open", "high", "low", "close"),
+        "fplot": ("Color", "Shape", "Line", "plot", "plot_fillcolor", "plot_icon", "plot_text"),
+    }.items():
+        module = types.ModuleType(name)
+        module.__dict__.update({key: public[key] for key in exports})
+        sys.modules[name] = module
 
     fmath_public = {"math_log": math_log, "floor": floor_}
     fmath_module = types.ModuleType("fmath"); fmath_module.__dict__.update(fmath_public); fmath_module.__all__ = list(fmath_public)

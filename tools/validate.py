@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import ast
+import io
 import sys
+import tokenize
 from pathlib import Path
 
 
@@ -49,6 +51,14 @@ def validate(path: Path) -> list[str]:
     errors: list[str] = []
     source = path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(path))
+    # The editor rejected leading 'and', '&' and '|'. Check 'or' as the
+    # corresponding boolean continuation. Tokenization excludes prose in
+    # comments and docstrings, including multiline indicator descriptions.
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type in (tokenize.NAME, tokenize.OP) and token.string in {"and", "or", "&", "|"}:
+            line, column = token.start
+            if not token.line[:column].strip():
+                errors.append(f"{path}:{line}: leading '{token.string}' on a continuation line; split the expression into named values")
     imported_modules = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
     parent: dict[ast.AST, ast.AST] = {}
     for node in ast.walk(tree):
@@ -57,6 +67,11 @@ def validate(path: Path) -> list[str]:
 
     plots: list[ast.Call] = []
     for node in ast.walk(tree):
+        if isinstance(node, ast.GeneratorExp):
+            # CPython locates the node at the enclosing parenthesis. The client
+            # diagnostic points into the first for clause of multiline calls.
+            line = node.generators[0].target.lineno
+            errors.append(f"{path}:{line}: moomoo's indicator parser rejects generator expressions; use a for loop")
         if not isinstance(node, ast.Call):
             continue
         name = call_name(node)
@@ -94,7 +109,9 @@ def validate(path: Path) -> list[str]:
         errors.append(f"{path}: deep 501-layer Sequence scan reintroduced")
 
     repository_root = Path(__file__).resolve().parents[1]
-    print(f"{path.relative_to(repository_root)}: syntax PASS; plots {len(plots)}/50")
+    display_path = path.relative_to(repository_root) if path.is_relative_to(repository_root) else path
+    status = "FAIL" if errors else "PASS"
+    print(f"{display_path}: static checks {status}; plots {len(plots)}/50")
     return errors
 
 
