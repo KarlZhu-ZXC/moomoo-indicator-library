@@ -187,12 +187,14 @@ class SupportResistanceChannelsTest(unittest.TestCase):
         settings = {
             "Pivot Period": 10, "Source": "High/Low", "Maximum Channel Width %": 5,
             "Minimum Strength": 1, "Maximum Number of S/R": 6, "Loopback Period": 290,
+            "Resistance Color": moomoo.Color.rgb(242, 54, 69, 64),
+            "Support Color": moomoo.Color.rgb(0, 230, 118, 64),
+            "Color When Price in Channel": moomoo.Color.rgb(120, 123, 134, 64),
             "Show Pivot Points": False, "Show Broken Support/Resistance": False,
             "MA 1": False, "MA 1 Length": 50, "MA 1 Type": "SMA",
             "MA 2": False, "MA 2 Length": 200, "MA 2 Type": "SMA",
         }
-        for name, value in settings.items():
-            self.assertEqual(self.defaults[name], value, name)
+        self.assertEqual(list(self.defaults.items()), list(settings.items()))
         for name in ("MA 1", "MA 2"):
             _, args = self.plots[name]
             self.assertTrue(np.isnan(chart_values(args[0])).all(), name)
